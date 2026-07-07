@@ -1,4 +1,4 @@
-"""Message format conversion between Claude Code hooks, daemon, and BLE."""
+"""Message format conversion between hook/notify payloads, daemon, and BLE."""
 
 import json
 from pathlib import Path
@@ -14,6 +14,22 @@ def hook_payload_to_daemon_message(hook: dict) -> Optional[dict]:
     session_id = hook.get("session_id", "")
     cwd = hook.get("cwd", "")
     project = Path(cwd).name if cwd else ""
+
+    # Codex CLI notify payloads arrive as a single JSON argument, not stdin.
+    # Today the documented event surface is `agent-turn-complete`, which we map
+    # to the same Stop-style notification card used for Claude Code.
+    if not event_name and hook.get("type") == "agent-turn-complete":
+        session_id = hook.get("thread-id", "")
+        project = Path(cwd).name if cwd else "unknown"
+        if not project:
+            project = "unknown"
+        return {
+            "event": "add",
+            "hook": "Stop",
+            "session_id": session_id,
+            "project": project,
+            "message": "Waiting for input",
+        }
 
     if event_name == "SessionStart":
         return {
@@ -105,6 +121,39 @@ def hook_payload_to_daemon_message(hook: dict) -> Optional[dict]:
             "event": "subagent_stop",
             "session_id": session_id,
             "agent_id": hook.get("agent_id", ""),
+        }
+
+    # Codex CLI events (lowercase names don't conflict with Claude's PascalCase)
+    if event_name == "session_start":
+        return {"event": "session_start", "session_id": session_id, "project": project}
+
+    if event_name == "TaskStarted":
+        return {
+            "event": "tool_use",
+            "session_id": session_id,
+            "tool_name": "Task",
+            "project": project,
+        }
+
+    if event_name == "stop":
+        return {
+            "event": "add",
+            "hook": "Stop",
+            "session_id": session_id,
+            "project": project or "unknown",
+            "message": "Waiting for input",
+        }
+
+    if event_name == "TaskComplete":
+        return {"event": "dismiss", "hook": "TaskComplete", "session_id": session_id}
+
+    if event_name == "TurnAborted":
+        return {
+            "event": "add",
+            "hook": "TurnAborted",
+            "session_id": session_id,
+            "project": project or "unknown",
+            "message": "Turn aborted",
         }
 
     return None

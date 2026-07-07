@@ -141,6 +141,13 @@ class ClawdTankApp(rumps.App, DaemonObserver):
         )
         self._hooks_item.state = hooks.are_hooks_installed()
 
+        # Codex CLI hooks
+        self._codex_hooks_item = rumps.MenuItem(
+            "Install Codex Notify",
+            callback=self._on_install_codex_hooks,
+        )
+        self._codex_hooks_item.state = hooks.are_codex_notify_installed()
+
         # Launch at login
         self._login_item = rumps.MenuItem(
             "Launch at Login",
@@ -169,6 +176,7 @@ class ClawdTankApp(rumps.App, DaemonObserver):
             self._session_timeout_menu,
             None,
             self._hooks_item,
+            self._codex_hooks_item,
             self._login_item,
             None,
             self._version_item,
@@ -541,6 +549,34 @@ class ClawdTankApp(rumps.App, DaemonObserver):
                 title="Hooks Installed",
                 message="Claude Code hooks have been added to ~/.claude/settings.json. "
                         "Restart your Claude Code sessions for the hooks to take effect.",
+            )
+
+    def _on_install_codex_hooks(self, sender):
+        was_installed = hooks.are_codex_notify_installed()
+        if was_installed:
+            if not hooks.uninstall_codex_notify():
+                rumps.alert(
+                    title="Codex Notify Update Failed",
+                    message="Clawd Tank could not update ~/.codex/config.toml.",
+                )
+                return
+            sender.state = False
+            rumps.alert(
+                title="Codex Notify Removed",
+                message="Clawd Tank Codex notifications have been removed from ~/.codex/config.toml.",
+            )
+        else:
+            if not hooks.install_codex_notify():
+                rumps.alert(
+                    title="Codex Notify Update Failed",
+                    message="Clawd Tank could not update ~/.codex/config.toml.",
+                )
+                return
+            sender.state = True
+            rumps.alert(
+                title="Codex Notify Installed",
+                message="Clawd Tank turn-complete notifications have been added to ~/.codex/config.toml. "
+                        "Start a new Codex session for the change to take effect.",
             )
 
     def _on_toggle_login(self, sender):

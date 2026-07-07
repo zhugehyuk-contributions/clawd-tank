@@ -21,6 +21,7 @@ Build script (`host/build.sh`) automates simulator + py2app + bundle.
 Auto-update hooks, daemon health monitoring, orphan sim cleanup, launchd auto-migration.
 Firmware uses RGB565A8 pixel format + cropped sprites to fit multi-session in ~200 KB SRAM (no PSRAM).
 Custom app icon. Proactive BLE reconnection with full state sync on disconnect.
+Codex CLI turn-complete notify integration via `~/.codex/config.toml`.
 
 ---
 
@@ -103,6 +104,12 @@ Custom app icon. Proactive BLE reconnection with full state sync on disconnect.
 - [x] **Orphaned sim process cleanup** — On startup, orphaned simulator processes on the listen port are identified by name and killed instead of being connected to.
 - [x] **Display state sync on replay** — `_last_display_state` is updated after transport replay to prevent duplicate broadcasts.
 - [x] **Proactive BLE reconnection** — Transport sender loop detects dropped connections on each 1s timeout and immediately reconnects with full state sync (time, protocol version, notifications, sessions) instead of waiting for the next hook message.
+
+## Codex CLI Notify (v1.4.1) — Complete
+
+- [x] **Official Codex config path** — Codex integration uses `~/.codex/config.toml` instead of undocumented `hooks.json`.
+- [x] **Turn-complete notify mapping** — Codex `agent-turn-complete` notify payload maps to the existing Stop-style `"Waiting for input"` notification.
+- [x] **Existing notify preservation** — Pre-existing Codex `notify` command is backed up and forwarded through Clawd Tank, then restored on uninstall.
 
 ## Multi-Session Display (v1.3.0) — Complete
 

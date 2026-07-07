@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""clawd-tank-notify — Claude Code hook handler for Clawd Tank notifications.
+"""clawd-tank-notify — Hook and notify handler for Clawd Tank notifications.
 
-Reads hook payload from stdin, forwards to the Clawd Tank daemon.
+Reads Claude Code hook payloads from stdin or Codex notify payloads from argv,
+then forwards them to the Clawd Tank daemon.
 Starts the daemon if not running.
 """
 
@@ -19,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 CLAWD_DIR = Path.home() / ".clawd-tank"
 PID_PATH = CLAWD_DIR / "daemon.pid"
 SOCKET_PATH = CLAWD_DIR / "sock"
+CODEX_FORWARD_PATH = CLAWD_DIR / "codex-notify-forward.json"
+CODEX_NOTIFY_FLAG = "--codex-notify"
 
 
 def is_daemon_running() -> bool:
@@ -76,22 +79,49 @@ def send_to_daemon(payload: dict) -> None:
         sock.sendall(json.dumps(msg).encode("utf-8") + b"\n")
     except (ConnectionRefusedError, FileNotFoundError, socket.timeout) as e:
         print(f"Failed to send to daemon: {e}", file=sys.stderr)
-        # Exit 0: notifications are best-effort; a non-zero exit would
-        # surface a noisy error in Claude Code for a non-critical failure.
-        sys.exit(0)
+        return
     finally:
         sock.close()
 
 
-def main():
-    # Read hook payload from stdin
+def read_payload() -> tuple[str, dict, bool]:
+    """Read either stdin hook JSON or a Codex notify JSON argument."""
+    if len(sys.argv) >= 3 and sys.argv[1] == CODEX_NOTIFY_FLAG:
+        raw = sys.argv[2]
+        return raw, json.loads(raw), True
+
+    raw = sys.stdin.read()
+    if not raw.strip():
+        sys.exit(0)
+    return raw, json.loads(raw), False
+
+
+def forward_codex_notify(raw_payload: str) -> None:
+    """Forward a Codex notify payload to the previous notify command."""
     try:
-        raw = sys.stdin.read()
-        if not raw.strip():
-            sys.exit(0)
-        payload = json.loads(raw)
+        command = json.loads(CODEX_FORWARD_PATH.read_text())
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return
+
+    if not isinstance(command, list) or not all(isinstance(item, str) for item in command):
+        return
+
+    try:
+        subprocess.run(
+            command + [raw_payload],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return
+
+
+def main():
+    try:
+        raw, payload, is_codex_notify = read_payload()
     except json.JSONDecodeError as e:
-        print(f"Invalid JSON from hook: {e}", file=sys.stderr)
+        print(f"Invalid JSON from hook/notify: {e}", file=sys.stderr)
         sys.exit(1)
 
     # Ensure daemon is running
@@ -100,6 +130,8 @@ def main():
 
     # Forward to daemon
     send_to_daemon(payload)
+    if is_codex_notify:
+        forward_codex_notify(raw)
 
 
 if __name__ == "__main__":

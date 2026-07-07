@@ -84,6 +84,30 @@ def test_unknown_hook_event_returns_none():
     assert hook_payload_to_daemon_message({}) is None  # completely empty payload
 
 
+def test_codex_notify_turn_complete_maps_to_stop_add():
+    payload = {
+        "type": "agent-turn-complete",
+        "thread-id": "thread-123",
+        "cwd": "/Users/me/Projects/my-project",
+        "last-assistant-message": "Done",
+    }
+    msg = hook_payload_to_daemon_message(payload)
+    assert msg is not None
+    assert msg["event"] == "add"
+    assert msg["hook"] == "Stop"
+    assert msg["session_id"] == "thread-123"
+    assert msg["project"] == "my-project"
+    assert msg["message"] == "Waiting for input"
+
+
+def test_codex_notify_unknown_type_ignored():
+    payload = {
+        "type": "approval-requested",
+        "thread-id": "thread-123",
+    }
+    assert hook_payload_to_daemon_message(payload) is None
+
+
 def test_missing_session_id_defaults_to_empty_string():
     """Missing session_id should default to "" not raise."""
     hook = {
